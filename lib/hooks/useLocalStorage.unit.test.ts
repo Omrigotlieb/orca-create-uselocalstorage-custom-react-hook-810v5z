@@ -1,6 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useLocalStorage } from './useLocalStorage';
+import useLocalStorageDefault from './useLocalStorage';
 
 describe('useLocalStorage — unit tests', () => {
   beforeEach(() => {
@@ -349,6 +350,92 @@ describe('useLocalStorage — unit tests', () => {
       expect(storageCall).toBeDefined();
 
       dispatchSpy.mockRestore();
+    });
+  });
+
+  // ─── Error branches in setValue / removeValue ──────────────────────
+
+  describe('setValue error handling', () => {
+    it('should not throw when localStorage.setItem fails during setValue', () => {
+      const { result } = renderHook(() =>
+        useLocalStorage('key', 'initial')
+      );
+
+      // Mock setItem to throw after hook is initialized
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('QuotaExceededError');
+      });
+
+      expect(() => {
+        act(() => {
+          result.current[1]('newValue');
+        });
+      }).not.toThrow();
+
+      // State still updates even if localStorage write fails
+      expect(result.current[0]).toBe('newValue');
+
+      setItemSpy.mockRestore();
+    });
+  });
+
+  describe('removeValue error handling', () => {
+    it('should not throw when localStorage.removeItem fails during removeValue', () => {
+      const { result } = renderHook(() =>
+        useLocalStorage('key', 'initial')
+      );
+
+      // Mock removeItem to throw
+      const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+        throw new DOMException('SecurityError');
+      });
+
+      expect(() => {
+        act(() => {
+          result.current[2]();
+        });
+      }).not.toThrow();
+
+      // State resets to initial even if localStorage removal fails
+      expect(result.current[0]).toBe('initial');
+
+      removeItemSpy.mockRestore();
+    });
+  });
+
+  // ─── Storage event with invalid JSON ──────────────────────────────
+
+  describe('storage event error handling', () => {
+    it('should reset to initial value when storage event has invalid JSON newValue', () => {
+      const { result } = renderHook(() =>
+        useLocalStorage('key', 'fallback')
+      );
+
+      act(() => {
+        result.current[1]('updated');
+      });
+      expect(result.current[0]).toBe('updated');
+
+      // Simulate a storage event with invalid JSON
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: 'key',
+            newValue: 'not-valid-json{{{',
+            storageArea: localStorage,
+          })
+        );
+      });
+
+      expect(result.current[0]).toBe('fallback');
+    });
+  });
+
+  // ─── Default export ───────────────────────────────────────────────
+
+  describe('default export', () => {
+    it('should export the hook as default export', () => {
+      expect(useLocalStorageDefault).toBe(useLocalStorage);
     });
   });
 });

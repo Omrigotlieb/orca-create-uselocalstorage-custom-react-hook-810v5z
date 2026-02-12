@@ -191,5 +191,42 @@ describe('useLocalStorage — integration tests', () => {
 
       expect(result.current[0]).toBe('valueB');
     });
+
+    it('should persist initial value when switching to a key with no stored value', () => {
+      localStorage.setItem('keyA', '"valueA"');
+
+      const { result, rerender } = renderHook(
+        ({ key }) => useLocalStorage(key, 'default'),
+        { initialProps: { key: 'keyA' } }
+      );
+
+      expect(result.current[0]).toBe('valueA');
+
+      rerender({ key: 'keyC' });
+
+      expect(result.current[0]).toBe('default');
+      expect(localStorage.getItem('keyC')).toBe('"default"');
+    });
+
+    it('should not throw when setItem fails during key change', () => {
+      const { result, rerender } = renderHook(
+        ({ key }) => useLocalStorage(key, 'default'),
+        { initialProps: { key: 'keyA' } }
+      );
+
+      // Mock setItem to throw on key change
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('QuotaExceededError');
+      });
+
+      expect(() => {
+        rerender({ key: 'keyNew' });
+      }).not.toThrow();
+
+      // State still returns default value even if persistence fails
+      expect(result.current[0]).toBe('default');
+
+      setItemSpy.mockRestore();
+    });
   });
 });
